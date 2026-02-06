@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://aka.ms/csspeech/jsbrowserpackageraw"></script>
+    <title>Interactive Story Prototype</title>
+    <style>
+        /* --- GLOBAL VARIABLES & RESET --- */
+        :root {
+            --primary-blue: #007bff;
+            --active-blue: #0056b3;
+            --light-bg: #f0f4f8;
+            --card-bg: #ffffff;
+            --text-color: #333;
+            --correct-green: #28a745;
+            --wrong-red: #dc3545;
+            --orange-btn: #ff6b00;
+        }
+
+        body {
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: var(--light-bg);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        /* --- APP CONTAINER --- */
+        #app-container {
+            width: 90vw;
+            max-width: 1280px;
+            aspect-ratio: 16/9;
+            background: var(--card-bg);
+            border-radius: 16px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- SLIDE CONTENT AREA --- */
+        #slide-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 20px;
+            overflow: hidden;
+            text-align: center;
+            position: relative;
+        }
+
+        /* --- STORY SLIDES --- */
+        .story-image {
+            height: 70%; 
+            max-height: 70vh;
+            width: auto;
+            max-width: 95%;
+            object-fit: contain;
+            margin-bottom: 15px;
+        }
+        
+        .story-text-container {
+            font-size: 1.8rem;
+            color: var(--text-color);
+            max-width: 90%;
+            line-height: 1.5;
+            padding: 0 10px;
+        }
+
+        /* Karaoke Highlight Class */
+        .word-span {
+            transition: color 0.1s ease, transform 0.1s;
+            display: inline-block;
+            padding: 0 2px;
+            border-radius: 3px;
+        }
+        .active-word {
+            color: var(--primary-blue);
+            font-weight: bold;
+            transform: scale(1.05);
+        }
+
+        /* --- QUIZ SLIDES --- */
+        .question-header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 15px;
+            width: 100%;
+            flex-shrink: 0;
+        }
+
+        .question-text {
+            font-size: 1.9rem;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+
+        /* Speaker Icon */
+        .speaker-icon {
+            cursor: pointer;
+            font-size: 1.6rem;
+            color: var(--primary-blue);
+            background: #eef6ff;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+        .speaker-icon:hover { transform: scale(1.1); }
+        .speaker-icon:active { transform: scale(0.9); }
+        
+        /* Disabled state for interactions */
+        .locked-interaction {
+            opacity: 0.6;
+            cursor: not-allowed !important;
+            pointer-events: none !important;
+            filter: grayscale(0.5);
+        }
+
+        /* Options Grid */
+        .options-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            width: 90%;
+            max-width: 900px;
+            height: 65%;
+        }
+
+        .option-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            justify-content: center;
+            position: relative; 
+        }
+
+        .option-card {
+            border: 3px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.1s ease; 
+            background: #fff;
+            width: 100%;
+            height: 100%;
+            max-height: 180px;
+        }
+
+        .option-card:hover { 
+            border-color: #bbb; 
+            transform: translateY(-3px);
+        }
+        
+        /* --- SELECTION STATE (Visible Blue Selection) --- */
+        .option-card.selected { 
+            border: 4px solid var(--primary-blue) !important; 
+            background-color: #e3f2fd !important; 
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(0, 123, 255, 0.2);
+        }
+
+        .option-card.correct { border-color: var(--correct-green) !important; background-color: #d4edda !important; }
+        .option-card.wrong { border-color: var(--wrong-red) !important; background-color: #f8d7da !important; }
+
+        /* --- READING GLOW (Auto-Sequence Only) --- */
+        .option-card.reading {
+            border-color: var(--primary-blue);
+            box-shadow: 0 0 20px rgba(0, 123, 255, 0.6); 
+            transform: scale(1.02);
+        }
+
+        .option-img {
+            height: 65%;
+            width: 100%;
+            object-fit: contain;
+            margin-bottom: 5px;
+        }
+
+        .option-text {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            line-height: 1.2;
+        }
+
+        .text-kannada {
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .text-english {
+            font-size: 1rem;
+            font-weight: normal;
+            color: #666;
+        }
+
+        /* --- NAVIGATION BAR --- */
+        #nav-bar {
+            height: 70px;
+            border-top: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 40px;
+            background-color: #fff;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        .nav-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 2.5rem;
+            color: #ddd;
+            transition: color 0.3s, transform 0.2s;
+            line-height: 1;
+        }
+
+        .nav-btn.active { color: var(--primary-blue); }
+        .nav-btn.active:hover { transform: scale(1.1); }
+        .nav-btn:disabled { cursor: not-allowed; color: #f0f0f0; }
+
+        #page-indicator {
+            font-size: 1.2rem;
+            color: #888;
+            font-weight: 600;
+        }
+
+        /* --- FOOTER (Quiz Submit) --- */
+        #quiz-footer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 80px;
+            padding-bottom: 5px;
+            flex-shrink: 0;
+        }
+
+        .submit-btn {
+            padding: 10px 40px;
+            background-color: #ff9800;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(255, 152, 0, 0.3);
+            transition: background 0.2s, transform 0.1s;
+        }
+        .submit-btn:hover { background-color: #f57c00; transform: translateY(-2px); }
+
+        .feedback-msg {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-top: 5px;
+            min-height: 1.5rem;
+        }
+        .feedback-msg.error { color: var(--wrong-red); }
+        .feedback-msg.success { color: var(--correct-green); }
+
+        /* --- START OVERLAY --- */
+        #start-overlay {
+            position: absolute;
+            top:0; left:0; width:100%; height:100%;
+            background: white; 
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+
+        #start-btn {
+            background-color: var(--orange-btn);
+            color: white;
+            font-size: 2rem;
+            padding: 15px 40px;
+            border: none;
+            border-radius: 60px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(255, 107, 0, 0.4);
+            transition: transform 0.2s, background 0.2s;
+            font-weight: bold;
+        }
+
+        #start-btn:hover {
+            transform: scale(1.05);
+            background-color: #e65100;
+        }
+
+        #star-popup {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            font-size: 200px;
+            pointer-events: none;
+            transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 100;
+            filter: drop-shadow(0 0 20px rgba(255, 215, 0, 0.5));
+        }
+        #star-popup.show { transform: translate(-50%, -50%) scale(1); }
+
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="start-overlay">
+        <button id="start-btn" onclick="startStory()">Start Reading! ( ಓದೋಣ )</button>
+    </div>
+
+    <div id="star-popup">⭐</div>
+
+    <div id="slide-content">
+        </div>
+
+    <div id="quiz-footer" style="display:none;">
+        <button class="submit-btn" onclick="checkAnswer()">Check Answer</button>
+        <div id="feedback-text" class="feedback-msg"></div>
+    </div>
+
+    <div id="nav-bar">
+        <button id="prev-btn" class="nav-btn" onclick="changeSlide(-1)">&#9664;</button>
+        <span id="page-indicator">1 / 5</span>
+        <button id="next-btn" class="nav-btn" disabled onclick="changeSlide(1)">&#9654;</button>
+    </div>
+</div>
+
+<script>
+    /* --- CONFIGURATION --- */
+    const slides = [
+        // SLIDE 1: Story (14s)
+        {
+            type: 'story',
+            image: 'img1.jpg',
+            audio: 'aud1.mp3',
+            estimatedDuration: 14, 
+            text: 'ಅಪ್ಪ ನನ್ನನ್ನು ಬಾವಿಯ ಬಳಿ ಹುಡುಕುತ್ತಾರೆ. ಅಮ್ಮ ನನ್ನನ್ನು ಕೊಟ್ಟಿಗೆಯ ಬಳಿ ಹುಡುಕುತ್ತಾರೆ. ಆದರೆ ಯಾರಿಂದಲೂ ಹುಡುಕಲು ಆಗುವುದಿಲ್ಲ.'
+        },
+        // SLIDE 2: Question 1
+        {
+            type: 'quiz',
+            // VISIBLE text has underscores
+            question: 'ಅಪ್ಪ _________ ಬಳಿ ಹುಡುಕುತ್ತಾರೆ.',
+            correctIndex: 0, 
+            options: [
+                { text: 'ಬಾವಿಯ', english: 'Well', img: 'q1.jpg' },
+                { text: 'ಕೊಟ್ಟಿಗೆಯ', english: 'Courtyard', img: 'q2.jpg' },
+                { text: 'ಮರದ', english: 'Tree', img: 'q3.jpg' },
+                { text: 'ಮನೆಯ', english: 'House', img: 'q4.jpg' }
+            ]
+        },
+        // SLIDE 3: Story (5s)
+        {
+            type: 'story',
+            image: 'img2.jpg',
+            audio: 'aud2.mp3',
+            estimatedDuration: 5, 
+            text: 'ಅಯ್ಯಯ್ಯೋ! ನನ್ನನ್ನು ಅಜ್ಜಿಯ ನಾಯಿ ಕಂಡು ಹಿಡಿದು ಬಿಟ್ಟಿತು.'
+        },
+        // SLIDE 4: Question 2
+        {
+            type: 'quiz',
+            question: 'ಯಾರು ಅವಳನ್ನು ಕಂಡುಹಿಡಿಯುತ್ತಾರೆ?',
+            correctIndex: 3, 
+            options: [
+                { text: 'ಅಮ್ಮ', english: 'Mother', img: 'r1.jpg' },
+                { text: 'ಅಪ್ಪ', english: 'Father', img: 'r2.jpg' },
+                { text: 'ಅಜ್ಜಿ', english: 'Grandmother', img: 'r3.jpg' },
+                { text: 'ನಾಯಿ', english: 'Dog', img: 'r4.jpg' }
+            ]
+        },
+        // SLIDE 5: Story (7s)
+        {
+            type: 'story',
+            image: 'img3.jpg',
+            audio: 'aud3.mp3',
+            estimatedDuration: 7,
+            text: 'ಈಗ ನಾನು ಕೆಳಗೆ ಇಳಿಯಲೇಬೇಕು. ಅಜ್ಜಿ ನನ್ನನ್ನು ಅಪ್ಪಿ ಮುದ್ದು ಮಾಡುತ್ತಾರೆ'
+        }
+    ];
+
+    /* --- STATE MANAGEMENT --- */
+    let currentSlide = 0;
+    let storyAudioPlayer = new Audio(); // Pre-recorded
+    let selectedOptionIndex = null;
+    let sequenceTimeout = null; 
+    let glowTimeout = null; 
+    let textAnimationInterval = null; 
+    
+    // Azure Objects
+    let speechConfig = null;
+    let currentSynthesizer = null; 
+
+    let isInteractionLocked = false; 
+    let isAutoSequenceRunning = false; 
+
+    // Kannada Numbers for TTS (1, 2, 3, 4)
+    const kannadaNumbers = ['ಒಂದು', 'ಎರಡು', 'ಮೂರು', 'ನಾಲ್ಕು'];
+
+    // ============================================
+    //  PASTE YOUR AZURE KEYS HERE
+    // ============================================
+    const AZURE_KEY = "";
+    const AZURE_REGION = "eastus"; 
+
+    function startStory() {
+        document.getElementById('start-overlay').style.display = 'none';
+        renderSlide(0);
+    }
+
+    /* --- AUDIO CONTROL --- */
+    function stopAllAudio() {
+        storyAudioPlayer.pause();
+        storyAudioPlayer.currentTime = 0;
+        
+        if (currentSynthesizer) {
+            try { currentSynthesizer.close(); } catch(e) {}
+            currentSynthesizer = null;
+        }
+        
+        window.speechSynthesis.cancel();
+    }
+
+    function cleanup() {
+        stopAllAudio();
+        clearTimeout(sequenceTimeout);
+        clearTimeout(glowTimeout);
+        if (textAnimationInterval) clearInterval(textAnimationInterval);
+        isAutoSequenceRunning = false;
+        unlockInteraction();
+    }
+
+    function renderSlide(index) {
+        cleanup();
+        currentSlide = index;
+        const slide = slides[index];
+        const container = document.getElementById('slide-content');
+        const nextBtn = document.getElementById('next-btn');
+        const prevBtn = document.getElementById('prev-btn');
+        const quizFooter = document.getElementById('quiz-footer');
+        const feedbackText = document.getElementById('feedback-text');
+        const indicator = document.getElementById('page-indicator');
+
+        container.innerHTML = '';
+        quizFooter.style.display = 'none';
+        feedbackText.innerText = '';
+        feedbackText.className = 'feedback-msg';
+        
+        nextBtn.classList.remove('active');
+        nextBtn.disabled = true; 
+        
+        selectedOptionIndex = null;
+        document.getElementById('star-popup').classList.remove('show');
+        indicator.innerText = `${index + 1} / ${slides.length}`;
+
+        if (slide.type === 'story') {
+            /* --- STORY SLIDE --- */
+            const words = slide.text.split(' ');
+            const htmlText = words.map((word, i) => `<span id="word-${i}" class="word-span">${word}</span>`).join(' ');
+
+            container.innerHTML = `
+                <img src="${slide.image}" class="story-image" alt="Story Image">
+                <div class="story-text-container" id="story-text">${htmlText}</div>
+            `;
+            
+            storyAudioPlayer.src = slide.audio;
+            setTimeout(() => {
+                 const duration = slide.estimatedDuration;
+                 playStoryAudioWithHighlight(duration, words);
+            }, 500);
+
+            storyAudioPlayer.onended = () => {
+                if(textAnimationInterval) clearInterval(textAnimationInterval);
+                nextBtn.disabled = false;
+                nextBtn.classList.add('active');
+            };
+
+        } else if (slide.type === 'quiz') {
+            /* --- QUIZ SLIDE --- */
+            quizFooter.style.display = 'flex';
+            lockInteraction();
+
+            let optionsHTML = '';
+            slide.options.forEach((opt, i) => {
+                optionsHTML += `
+                    <div class="option-wrapper">
+                        <div class="option-card" id="opt-card-${i}" onclick="handleOptionClick(${i})">
+                            <img src="${opt.img}" class="option-img" onerror="this.style.display='none'">
+                            <div class="option-text">
+                                <span class="text-kannada">${opt.text}</span>
+                                <span class="text-english">${opt.english}</span>
+                            </div>
+                        </div>
+                        <div class="speaker-icon" onclick="handleOptionSpeakerClick(${i})">🔊</div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = `
+                <div class="question-header">
+                    <div class="question-text">${slide.question}</div>
+                    <div class="speaker-icon" onclick="playQuestionAudio()">🔊</div>
+                </div>
+                <div class="options-grid">
+                    ${optionsHTML}
+                </div>
+            `;
+
+            runQuizSequence(slide);
+        }
+
+        prevBtn.disabled = index === 0;
+        if(index > 0) prevBtn.classList.add('active');
+    }
+
+    /* --- AUDIO TEXT FORMATTER --- */
+    function getSpokenQuestionText() {
+        const rawText = slides[currentSlide].question;
+        return rawText.replace(/_+/g, ' ಡ್ಯಾಶ್ '); 
+    }
+
+    /* --- INTERACTIONS --- */
+    function lockInteraction() {
+        isInteractionLocked = true;
+        document.querySelectorAll('.option-card, .speaker-icon').forEach(el => {
+            el.classList.add('locked-interaction');
+        });
+    }
+
+    function unlockInteraction() {
+        isInteractionLocked = false;
+        document.querySelectorAll('.option-card, .speaker-icon').forEach(el => {
+            el.classList.remove('locked-interaction');
+        });
+    }
+
+    // Story Karaoke
+    function playStoryAudioWithHighlight(duration, wordsArray) {
+        storyAudioPlayer.play().catch(e => console.log("Audio play error:", e));
+        
+        const totalChars = wordsArray.reduce((acc, word) => acc + word.length, 0);
+        const msPerChar = (duration * 1000) / totalChars;
+
+        let currentWordIndex = 0;
+        
+        function highlightNextWord() {
+            if (storyAudioPlayer.paused || storyAudioPlayer.ended || currentWordIndex >= wordsArray.length) {
+                return;
+            }
+
+            if (currentWordIndex > 0) {
+                const prev = document.getElementById(`word-${currentWordIndex - 1}`);
+                if (prev) prev.classList.remove('active-word');
+            }
+            
+            const curr = document.getElementById(`word-${currentWordIndex}`);
+            if (curr) curr.classList.add('active-word');
+
+            const wordDuration = wordsArray[currentWordIndex].length * msPerChar;
+            currentWordIndex++;
+            textAnimationInterval = setTimeout(highlightNextWord, wordDuration);
+        }
+
+        highlightNextWord();
+    }
+
+    /* --- QUIZ SEQUENCE (SYNC FIX) --- */
+    async function runQuizSequence(slide) {
+        isAutoSequenceRunning = true;
+
+        // 1. Play Question
+        await playTTSPromise(getSpokenQuestionText());
+        if (!isAutoSequenceRunning) return; 
+
+        // 2. Wait 2s after question
+        await waitPromise(2000);
+        if (!isAutoSequenceRunning) return;
+
+        // 3. Loop Options
+        for (let i = 0; i < slide.options.length; i++) {
+            if (!isAutoSequenceRunning) break;
+
+            const opt = slide.options[i];
+            const card = document.getElementById(`opt-card-${i}`);
+            
+            // --- AUDIO START + VISUAL SYNC ---
+            const numberWord = kannadaNumbers[i]; 
+            
+            await playTTSPromise(`${numberWord}. ${opt.text}`, () => {
+                // Runs EXACTLY when voice starts
+                if(card && isAutoSequenceRunning) {
+                    card.classList.add('reading');
+                    // REMOVE GLOW AFTER 2.5 SECONDS
+                    glowTimeout = setTimeout(() => {
+                        if(card) card.classList.remove('reading');
+                    }, 2500);
+                }
+            });
+            
+            // Clean up
+            if(card) card.classList.remove('reading');
+
+            if (!isAutoSequenceRunning) break;
+            
+            // --- GAP: 1.5s SILENCE AFTER AUDIO ---
+            await waitPromise(1500);
+        }
+
+        unlockInteraction();
+        isAutoSequenceRunning = false;
+    }
+
+    function waitPromise(ms) {
+        return new Promise(resolve => {
+            sequenceTimeout = setTimeout(resolve, ms);
+        });
+    }
+
+    /* --- USER CLICKS --- */
+    function playQuestionAudio() {
+        if(isInteractionLocked) return;
+        playTTSPromise(getSpokenQuestionText());
+    }
+
+    function handleOptionClick(index) {
+        if(isInteractionLocked) return;
+        selectOption(index); 
+        const text = slides[currentSlide].options[index].text;
+        playTTSPromise(text); 
+    }
+
+    function handleOptionSpeakerClick(index) {
+        if(isInteractionLocked) return;
+        const text = slides[currentSlide].options[index].text;
+        playTTSPromise(text); 
+    }
+
+    /* --- RELIABLE AUDIO TTS (WITH EVENT SYNC) --- */
+    function playTTSPromise(text, onAudioStartCallback) {
+        return new Promise((resolve) => {
+            stopAllAudio();
+
+            if (AZURE_KEY !== "YOUR_KEY_HERE" && window.SpeechSDK) {
+                const speechConfig = SpeechSDK.SpeechConfig.fromSubscription(AZURE_KEY, AZURE_REGION);
+                speechConfig.speechSynthesisLanguage = "kn-IN"; 
+                const audioConfig = SpeechSDK.AudioConfig.fromDefaultSpeakerOutput();
+                
+                currentSynthesizer = new SpeechSDK.SpeechSynthesizer(speechConfig, audioConfig);
+
+                // --- EVENT LISTENER FOR SYNC ---
+                let hasStarted = false;
+                currentSynthesizer.wordBoundary = (s, e) => {
+                    if (!hasStarted && onAudioStartCallback) {
+                        hasStarted = true;
+                        onAudioStartCallback();
+                    }
+                };
+
+                currentSynthesizer.speakTextAsync(
+                    text,
+                    result => {
+                        if(currentSynthesizer) {
+                            currentSynthesizer.close();
+                            currentSynthesizer = null;
+                        }
+                        resolve();
+                    },
+                    error => {
+                        console.error("Azure Error:", error);
+                        if(currentSynthesizer) {
+                            currentSynthesizer.close();
+                            currentSynthesizer = null;
+                        }
+                        if(onAudioStartCallback) onAudioStartCallback(); 
+                        playBrowserFallback(text, resolve);
+                    }
+                );
+            } else {
+                // Browser Fallback with sync
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'kn-IN'; 
+                u.rate = 0.85; 
+                u.onstart = () => { if(onAudioStartCallback) onAudioStartCallback(); };
+                u.onend = () => { resolve(); };
+                u.onerror = () => { resolve(); };
+                window.speechSynthesis.speak(u);
+            }
+        });
+    }
+
+    /* --- SCORING & VISUALS --- */
+    function selectOption(index) {
+        document.querySelectorAll('.option-card').forEach(el => {
+            el.classList.remove('selected', 'correct', 'wrong');
+        });
+        
+        const cardElement = document.getElementById(`opt-card-${index}`);
+        if(cardElement) {
+            cardElement.classList.add('selected');
+        }
+        
+        selectedOptionIndex = index;
+        document.getElementById('feedback-text').innerText = '';
+    }
+
+    function checkAnswer() {
+        if (selectedOptionIndex === null) return;
+
+        const slide = slides[currentSlide];
+        const cardElement = document.getElementById(`opt-card-${selectedOptionIndex}`);
+        const nextBtn = document.getElementById('next-btn');
+        const feedback = document.getElementById('feedback-text');
+
+        if (selectedOptionIndex === slide.correctIndex) {
+            cardElement.classList.add('correct');
+            feedback.innerText = "Correct! / ಸರಿ!";
+            feedback.className = "feedback-msg success";
+            showStar();
+            nextBtn.disabled = false;
+            nextBtn.classList.add('active');
+        } else {
+            cardElement.classList.add('wrong');
+            feedback.innerText = "Try Again / ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ";
+            feedback.className = "feedback-msg error";
+            nextBtn.disabled = true;
+            nextBtn.classList.remove('active');
+        }
+    }
+
+    function showStar() {
+        const star = document.getElementById('star-popup');
+        star.classList.add('show');
+        setTimeout(() => {
+            star.classList.remove('show');
+        }, 1500);
+    }
+
+    function changeSlide(direction) {
+        const newIndex = currentSlide + direction;
+        if (newIndex >= 0 && newIndex < slides.length) {
+            renderSlide(newIndex);
+        }
+    }
+</script>
+</body>
+</html>
